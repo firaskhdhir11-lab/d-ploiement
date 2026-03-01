@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Task Manager</title>
+  <style>
+    :root{
+      --bg:#0f1724; /* deep navy */
+      --card:#0b1220;
+      --accent:#3b82f6; /* blue */
+      --muted:#94a3b8;
+      --success:#10b981;
+      --danger:#ef4444;
+      --text:#e6eef6;
+    }
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;background:var(--bg);color:var(--text);padding:28px}
+    h1{margin:0 0 18px;color:var(--accent)}
+    #tasks{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+    .task{background:var(--card);padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.02)}
+    form{display:flex;gap:8px;align-items:center}
+    input[name="title"],input[name="description"]{padding:8px 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:var(--text);min-width:160px}
+    button{background:var(--accent);color:#fff;border:none;padding:8px 12px;border-radius:6px;cursor:pointer;font-weight:600;display:flex;align-items:center;gap:4px} .btn-add{background:var(--accent);color:#fff;} .btn-modify{background:#93c5fd;color:#042027;} .btn-delete{background:#dc2626;color:#fff;} .btn-delete:hover{background:#b91c1c} .btn svg{width:0.9em;height:0.9em} 
+    button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    button:active{transform:translateY(1px)}
+    .small{padding:6px 8px;font-size:0.9rem}
+    .status{font-size:0.85rem;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <h1>Tasks</h1>
+  <div id="tasks"></div>
+  <form id="newTask">
+    <input name="title" placeholder="Title" required />
+    <input name="description" placeholder="Description" />
+    <button type="submit" class="btn btn-add"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0v16M0 8h16" stroke="currentColor" stroke-width="2"/></svg>Ajouter</button>
+      
+  </form>
+
+  <script>
+    // API URL is injected at runtime via environment variable (entrypoint replaces $API_URL)
+    window.API_URL = '$API_URL';
+    // If not provided, call backend on same host port 3000 (works when running locally)
+    const apiUrl = (window.API_URL && window.API_URL.length) ? window.API_URL : `${location.protocol}//${location.hostname}:3000`;
+    // Normalize base API path to avoid duplicated /api (e.g. '/api' or 'http://host:3000')
+    const baseApi = apiUrl.endsWith('/api') ? apiUrl.replace(/\/$/, '') : apiUrl.replace(/\/$/, '') + '/api';
+
+    async function fetchTasks(){
+      try{
+        const res = await fetch(`${baseApi}/tasks`);
+        if(!res.ok) throw new Error('Network error');
+        const data = await res.json();
+        const container = document.getElementById('tasks');
+        container.innerHTML = '';
+        data.forEach(t => {
+          const div=document.createElement('div');
+          div.className='task';
+          div.dataset.id = t.id;
+          const titleHtml = `<div><strong>${t.id}: ${escapeHtml(t.title)}</strong></div>`;
+          const metaHtml = `<div class="status">${escapeHtml(translateStatus(t.status || ''))} - ${escapeHtml(t.description||'')}</div>`;
+          // selection logic
+          const editBtn = document.createElement('button');
+          editBtn.className = 'small btn btn-modify';
+          editBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M12.3 1.3l2.4 2.4-9.6 9.6H2.7v-2.4l9.6-9.6z"/></svg>Modifier';
+          editBtn.addEventListener('click', ()=>{
+            // populate form for editing
+            document.querySelector('input[name="title"]').value = t.title;
+            document.querySelector('input[name="description"]').value = t.description || '';
+            document.getElementById('newTask').dataset.editing = t.id;
+            document.getElementById('newTask').querySelector('button[type=submit]').textContent = 'Enregistrer';
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.className = 'small btn btn-delete';
+          delBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 4h12M6 4v8M10 4v8M3 4l1-2h8l1 2" stroke="currentColor" stroke-width="2"/></svg>Supprimer';
+          delBtn.addEventListener('click', async ()=>{
+            if(!confirm('Supprimer cette tâche ?')) return;
+            try{
+              const res = await fetch(`${baseApi}/tasks/${t.id}`, { method:'DELETE' });
+              if(res.status!==204) throw new Error('Delete failed');
+              fetchTasks();
+            }catch(err){console.error(err); alert('Échec de la suppression');}
+          });
+
+          const actions = document.createElement('div');
+          actions.style.display = 'flex';
+          actions.style.gap = '8px';
+          actions.appendChild(editBtn);
+          actions.appendChild(delBtn);
+
+          div.innerHTML = titleHtml + metaHtml;
+          div.appendChild(actions);
+          container.appendChild(div);
+        });
+      }catch(err){
+        document.getElementById('tasks').innerHTML = `<div class="task">Unable to load tasks: ${err.message} (check API URL)</div>`;
+        console.error('fetchTasks failed', err, 'baseApi=', baseApi);
+      }
+    }
+
+    document.getElementById('newTask').addEventListener('submit', async e=>{
+      e.preventDefault();
+      const form = e.target;
+      const title=form.title.value.trim();
+      const description=form.description.value.trim();
+      if(!title) return;
+      const editingId = form.dataset.editing;
+      try{
+        if(editingId){
+          await fetch(`${baseApi}/tasks/${editingId}`, {
+            method:'PUT',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({title,description})
+          });
+        } else {
+          await fetch(`${baseApi}/tasks`, {
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({title,description})
+          });
+        }
+        form.reset();
+        delete form.dataset.editing;
+        form.querySelector('button[type=submit]').textContent = 'Ajouter';
+        fetchTasks();
+      }catch(err){
+        console.error('Failed to save task',err);
+      }
+    });
+
+    function escapeHtml(str){return String(str).replace(/[&<>\"']/g, s=>({
+      '&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":"&#39;"}[s]));}
+
+    // translate status values for display
+    function translateStatus(s){
+      if(!s) return '';
+      const map = {pending:'En attente', done:'Terminé'}; // French labels, can adjust
+      return map[s] || s;
+    }
+
+    fetchTasks();
+  </script>
+</body>
+</html>

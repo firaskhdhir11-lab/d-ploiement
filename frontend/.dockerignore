@@ -1,0 +1,6 @@
+# ignore anything not needed for static build
+node_modules
+npm-debug.log
+.git
+.gitignore
+.env
