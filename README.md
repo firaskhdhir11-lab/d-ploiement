@@ -29,8 +29,8 @@ La base de données est créée avec le script `db/init.sql`, monté dans `/dock
    docker-compose up --build -d
    ```
 3. Vérifier les services :
-   ```bash
-   docker-compose ps
+   ```bash docker-c
+  ompose ps
    ```
 4. Accéder à l'interface : http://localhost:8080
 
